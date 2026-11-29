@@ -20,6 +20,8 @@ Reports are welcome, support is not promised.
 
 - Reacts to the scanner's **scan button**; scans every sheet in the feeder, front and back
 - One **PDF per button press**, JPEG pages embedded losslessly (300 dpi, colour)
+- Optional **cropping and straightening** (`CROP`): the page is cut to the sheet, skewed sheets are
+  rotated straight, receipts come out narrow
 - Optional **background cleanup** (`ENHANCE`): greyish paper becomes white, colours stay
 - **Blank page removal** (empty backs of single-sided sheets)
 - Atomic writes: files appear complete, never half-written
@@ -110,7 +112,8 @@ Environment variables, usually set in `.env`:
 | `FILENAME_TEMPLATE` | `scan_%Y%m%d_%H%M%S.pdf` | `strftime` pattern; `_2`, `_3` ... on collision |
 | `BLANK_PAGE_DETECTION` | `on` | Drop blank pages |
 | `BLANK_PAGE_THRESHOLD` | `0.0025` | Share of ink pixels below which a page counts as blank |
-| `ENHANCE` | `off` | Whiten the paper background and darken text slightly. Re-encodes the pages as JPEG (quality 90), so output is no longer lossless |
+| `CROP` | `off` | Cut each page to the sheet and straighten it (up to 5°). Re-encodes the pages as JPEG |
+| `ENHANCE` | `off` | Whiten the paper background and darken text slightly. Re-encodes the pages as JPEG |
 | `FILE_MODE` | `0644` | Permissions of written PDFs |
 | `DEFAULT_MODE` | `local` | Mode on first start (`local` or `cloud`); later the last chosen mode is kept |
 | `API_BIND` / `API_PORT` | `127.0.0.1` / `8099` | JSON API |
@@ -156,13 +159,17 @@ JPEG. Other settings are not implemented.
 
 ## Known limitations
 
-- No automatic cropping or deskewing. The iX500 detects the paper length but always scans the full
-  feeder width, so a narrow receipt arrives as a wide page with white margins. ScanSnap Home does
-  the cropping on the computer; this service does not (yet).
+- The scanner always scans the full feeder width and a few millimetres beyond the sheet, so without
+  `CROP=on` every page shows a grey border with shadow lines and a narrow receipt arrives as a wide
+  page. `CROP=on` finds the sheet by comparing it with the bare scanner background in the first
+  rows of the scan. If it cannot find the edges reliably, the page is left uncropped.
 - The scanner delivers raw images. Without `ENHANCE=on` the paper looks light grey, and folds,
   edge shadows and paper texture are visible; ScanSnap Home cleans this up on the computer. With
   `ENHANCE=on` the service sets the white and black point per page from its histogram. Pages whose
   background is dark (photos, coloured paper) are left untouched.
+- `CROP` and `ENHANCE` decode and re-encode each page once, using the scanner's own JPEG quantization
+  tables. Output is then no longer bit-identical to what the scanner sent, but stays at the same
+  quality level and usually gets smaller.
 - Scan settings are fixed (colour, 300 dpi, duplex, JPEG).
 - Pairing without ScanSnap software is not possible yet (see "Preparing the scanner").
 

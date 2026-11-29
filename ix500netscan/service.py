@@ -344,6 +344,13 @@ class Service:
         finally:
             session.close()
 
+    def _postprocess(self, page: bytes) -> bytes:
+        try:
+            return imaging.postprocess(page, self.cfg.crop, self.cfg.enhance)
+        except Exception:                 # a bad page must not cost the whole scan
+            log.exception("post-processing failed, keeping the page as scanned")
+            return page
+
     def _batch(self, session: ScanSession) -> None:
         self._set(busy=True)
         started = time.time()
@@ -355,8 +362,8 @@ class Service:
                 kept = imaging.filter_blank(pages, self.cfg.blank_threshold)
             path = None
             if kept:
-                if self.cfg.enhance:
-                    kept = [imaging.enhance(p) for p in kept]
+                if self.cfg.crop or self.cfg.enhance:
+                    kept = [self._postprocess(p) for p in kept]
                 path = imaging.write_pdf(kept, self.cfg.output_dir, self.cfg.filename_template,
                                          self.cfg.file_mode)
                 log.info("wrote %s (%d of %d pages)", path, len(kept), len(pages))

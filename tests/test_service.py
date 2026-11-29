@@ -108,16 +108,43 @@ def test_host_id_hint():
     assert "differs" in S.host_id_hint(HOST_ID, "020000000001")
 
 
-@pytest.mark.parametrize("enhance", ["off", "on"])
-def test_batch_enhances_pages_only_when_enabled(tmp_path, monkeypatch, enhance):
+@pytest.mark.parametrize("crop,enhance", [("off", "off"), ("on", "off"), ("off", "on"), ("on", "on")])
+def test_batch_postprocesses_pages_only_when_enabled(tmp_path, monkeypatch, crop, enhance):
     from types import SimpleNamespace
     cfg = Config.from_env({"STATE_DIR": str(tmp_path), "OUTPUT_DIR": str(tmp_path),
-                           "BLANK_PAGE_DETECTION": "off", "ENHANCE": enhance})
+                           "BLANK_PAGE_DETECTION": "off", "CROP": crop, "ENHANCE": enhance})
     svc = S.Service(cfg)
     written = []
-    monkeypatch.setattr(S.imaging, "enhance", lambda p: b"E" + p)
+    calls = []
+
+    def postprocess(p, crop, enhance):
+        calls.append((crop, enhance))
+        return b"E" + p
+    monkeypatch.setattr(S.imaging, "postprocess", postprocess)
     monkeypatch.setattr(S.imaging, "write_pdf", lambda pages, *a: written.append(pages) or "x.pdf")
     session = SimpleNamespace(scan_batch=lambda: SimpleNamespace(
         images=[SimpleNamespace(jpeg=b"a"), SimpleNamespace(jpeg=b"b")], error=None))
     svc._batch(session)
-    assert written == [[b"Ea", b"Eb"] if enhance == "on" else [b"a", b"b"]]
+    active = "on" in (crop, enhance)
+    assert written == [[b"Ea", b"Eb"] if active else [b"a", b"b"]]
+    assert calls == ([(crop == "on", enhance == "on")] * 2 if active else [])
+
+
+def test_batch_keeps_page_when_postprocessing_fails(tmp_path, monkeypatch, caplog):
+    from types import SimpleNamespace
+    cfg = Config.from_env({"STATE_DIR": str(tmp_path), "OUTPUT_DIR": str(tmp_path),
+                           "BLANK_PAGE_DETECTION": "off", "CROP": "on"})
+    svc = S.Service(cfg)
+    written = []
+
+    def postprocess(p, crop, enhance):
+        if p == b"bad":
+            raise OSError("broken data stream")
+        return b"E" + p
+    monkeypatch.setattr(S.imaging, "postprocess", postprocess)
+    monkeypatch.setattr(S.imaging, "write_pdf", lambda pages, *a: written.append(pages) or "x.pdf")
+    session = SimpleNamespace(scan_batch=lambda: SimpleNamespace(
+        images=[SimpleNamespace(jpeg=b"bad"), SimpleNamespace(jpeg=b"b")], error=None))
+    svc._batch(session)
+    assert written == [[b"bad", b"Eb"]]
+    assert any("post-processing failed" in r.getMessage() for r in _records(caplog, logging.ERROR))
