@@ -19,6 +19,7 @@ class Config:
     filename_template: str
     blank_detection: bool
     blank_threshold: float      # share of "ink" pixels below which a page counts as blank
+    enhance: bool               # whiten the paper background (re-encodes the JPEGs)
     file_mode: int
     state_dir: str
     api_bind: str
@@ -44,6 +45,7 @@ class Config:
             filename_template=e.get("FILENAME_TEMPLATE", "scan_%Y%m%d_%H%M%S.pdf"),
             blank_detection=_bool(e.get("BLANK_PAGE_DETECTION", "on")),
             blank_threshold=float(e.get("BLANK_PAGE_THRESHOLD", "0.0025")),
+            enhance=_bool(e.get("ENHANCE", "off")),
             file_mode=int(e.get("FILE_MODE", "0644"), 8),
             state_dir=e.get("STATE_DIR", "/state"),
             api_bind=e.get("API_BIND", "127.0.0.1"),

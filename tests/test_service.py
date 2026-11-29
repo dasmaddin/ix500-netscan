@@ -106,3 +106,18 @@ def test_host_id_hint():
     assert "never been paired" in S.host_id_hint(b"\0" * 6)
     assert S.host_id_hint(HOST_ID, "0211223344ff") is None
     assert "differs" in S.host_id_hint(HOST_ID, "020000000001")
+
+
+@pytest.mark.parametrize("enhance", ["off", "on"])
+def test_batch_enhances_pages_only_when_enabled(tmp_path, monkeypatch, enhance):
+    from types import SimpleNamespace
+    cfg = Config.from_env({"STATE_DIR": str(tmp_path), "OUTPUT_DIR": str(tmp_path),
+                           "BLANK_PAGE_DETECTION": "off", "ENHANCE": enhance})
+    svc = S.Service(cfg)
+    written = []
+    monkeypatch.setattr(S.imaging, "enhance", lambda p: b"E" + p)
+    monkeypatch.setattr(S.imaging, "write_pdf", lambda pages, *a: written.append(pages) or "x.pdf")
+    session = SimpleNamespace(scan_batch=lambda: SimpleNamespace(
+        images=[SimpleNamespace(jpeg=b"a"), SimpleNamespace(jpeg=b"b")], error=None))
+    svc._batch(session)
+    assert written == [[b"Ea", b"Eb"] if enhance == "on" else [b"a", b"b"]]

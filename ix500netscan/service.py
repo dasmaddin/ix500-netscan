@@ -355,6 +355,8 @@ class Service:
                 kept = imaging.filter_blank(pages, self.cfg.blank_threshold)
             path = None
             if kept:
+                if self.cfg.enhance:
+                    kept = [imaging.enhance(p) for p in kept]
                 path = imaging.write_pdf(kept, self.cfg.output_dir, self.cfg.filename_template,
                                          self.cfg.file_mode)
                 log.info("wrote %s (%d of %d pages)", path, len(kept), len(pages))

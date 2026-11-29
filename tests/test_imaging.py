@@ -66,3 +66,48 @@ def test_write_pdf_atomic(tmp_path):
     assert data.startswith(b"%PDF") and data.count(b"/Type /Page\n") + data.count(b"/Type /Page ") >= 0
     assert oct(os.stat(p1).st_mode & 0o777) == "0o644"
     assert not [f for f in os.listdir(tmp_path) if f.endswith(".part")]
+
+
+def _rgb(jpeg):
+    return Image.open(io.BytesIO(jpeg)).convert("RGB")
+
+
+def _logo(d):
+    d.rectangle((500, 700, 760, 900), fill=(230, 110, 40))   # orange logo
+
+
+def test_enhance_whitens_grey_paper():
+    raw = _jpeg(draw=_text, tint=238)
+    out = _rgb(imaging.enhance(raw))
+    assert min(out.getpixel((20, 20))) >= 250          # paper is white
+    assert max(out.getpixel((60, 1700))) >= 250
+
+
+def test_enhance_darkens_text_and_keeps_colour():
+    def page(d):
+        _text(d)
+        _logo(d)
+        d.rectangle((120, 1500, 400, 1600), fill=(70, 70, 70))   # dark grey ink
+    raw = _jpeg(draw=page, tint=238)
+    before, after = _rgb(raw), _rgb(imaging.enhance(raw))
+    assert max(after.getpixel((260, 1550))) < max(before.getpixel((260, 1550)))
+    r, g, b = after.getpixel((630, 800))
+    assert r > g + 60 > b + 60                          # still orange
+
+
+def test_enhance_keeps_size_and_dpi():
+    raw = _jpeg(draw=_text, tint=238)
+    out = imaging.enhance(raw)
+    with Image.open(io.BytesIO(out)) as im:
+        assert im.format == "JPEG" and im.size == (1304, 1832)
+        assert round(im.info["dpi"][0]) == 150
+
+
+def test_enhance_leaves_dark_pages_alone():
+    raw = _jpeg(tint=120)                               # coloured paper or a photo
+    assert imaging.enhance(raw) == raw
+
+
+def test_enhance_keeps_blank_detection_working():
+    assert imaging.is_blank(imaging.enhance(_jpeg(tint=238)), THRESHOLD)
+    assert not imaging.is_blank(imaging.enhance(_jpeg(draw=_text, tint=238)), THRESHOLD)
